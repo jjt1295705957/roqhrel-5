@@ -13,6 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="레기온디펜스">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 html,body{margin:0;height:100%;background:#0b1020;color:#e5e7eb;font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;touch-action:manipulation}
@@ -20,8 +22,8 @@ html,body{margin:0;height:100%;background:#0b1020;color:#e5e7eb;font-family:-app
 #hud{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;padding:4px 4px;background:#111833;font-size:9px;text-align:center}
 #hud div{background:#1a2347;border-radius:6px;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
 #hud b{display:block;font-size:13px;color:#fff}
-#cw{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:2px}
-canvas{max-width:100%;max-height:100%;aspect-ratio:360/400;background:#fff59d;border-radius:12px;touch-action:none;box-shadow:0 0 0 2px #b6ff6a}
+#cw{flex:1;min-height:0;display:flex;align-items:stretch;justify-content:center;padding:2px}
+canvas{width:100%;height:100%;display:block;background:#fff59d;border-radius:12px;touch-action:none;box-shadow:0 0 0 2px #b6ff6a}
 #info{min-height:22px;padding:2px 8px;font-size:11px;white-space:nowrap;overflow:hidden;color:#cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:8px}
 #bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:0 4px calc(4px + env(safe-area-inset-bottom))}
 button{font:inherit;border:0;border-radius:8px;padding:4px 0;background:#27325f;color:#fff;font-size:11px;font-weight:700;min-height:36px;line-height:1.15}
@@ -233,9 +235,10 @@ function sfx(k, big) {
 }
 
 // ====== 지오메트리 ======
-const W = 360, H = 400, PX0 = 30, PY0 = 30, PX1 = 330, PY1 = 370, LANE = 36;
-const FX0 = 60, FX1 = 300, FY0 = 64, FY1 = 340, MIND = 25; // 유닛을 둘 수 있는 안쪽 영역 / 유닛 최소 간격
-const PL = 2 * ((PX1 - PX0) + (PY1 - PY0));
+let W = 360, H = 400, PX0 = 30, PY0 = 30, PX1 = 330, PY1 = 370;
+const LANE = 36;
+let FX0 = 60, FX1 = 300, FY0 = 64, FY1 = 340; const MIND = 25; // 유닛을 둘 수 있는 안쪽 영역 / 유닛 최소 간격
+let PL = 2 * ((PX1 - PX0) + (PY1 - PY0));
 function posAt(p) {
   p = ((p % PL) + PL) % PL;
   const a = PX1 - PX0, b = PY1 - PY0;
@@ -270,8 +273,11 @@ function newGame(di, mode) {
   };
   uiRefresh();
 }
+const STR = [{k:'combo', x:262, y:116, r:27, name:'조합소', c1:'#38bdf8', c2:'#1d4ed8'}, {k:'shrine', x:262, y:288, r:27, name:'복권 성소', c1:'#4ade80', c2:'#15803d'}];
+function onStr(x, y, pad) { for (const s of STR) if (Math.hypot(x - s.x, y - s.y) <= s.r + (pad || 0)) return s; return null; }
 function spotFree(x, y, ex) {
   if (x < FX0 || x > FX1 || y < FY0 || y > FY1) return false;
+  for (const s of STR) if (Math.abs(x - s.x) < 44 && y > s.y - 42 && y < s.y + 54) return false;
   for (const o of S.units) if (o !== ex && Math.hypot(o.tx - x, o.ty - y) < MIND) return false;
   return true;
 }
@@ -464,7 +470,7 @@ function step(dt) {
   for (const u of S.units) if (u.sk > 0) u.sk = Math.max(0, u.sk - dt);
   for (const f of S.fx) f.t -= dt; S.fx = S.fx.filter(f => f.t > 0);
   for (const p of S.pop) p.t -= dt; S.pop = S.pop.filter(p => p.t > 0);
-  for (const q of S.flash) q.t -= dt; S.flash = S.flash.filter(q => q.t > 0); for (const q of S.slash) q.t -= dt; S.slash = S.slash.filter(q => q.t > 0); S.shake = Math.max(0, S.shake - dt * 18); for (const e of S.en) if (e.kb > 0) e.kb -= dt;
+  if (S.tap && S.tap.t > 0) S.tap.t -= dt; for (const q of S.flash) q.t -= dt; S.flash = S.flash.filter(q => q.t > 0); for (const q of S.slash) q.t -= dt; S.slash = S.slash.filter(q => q.t > 0); S.shake = Math.max(0, S.shake - dt * 18); for (const e of S.en) if (e.kb > 0) e.kb -= dt;
   for (const b of S.bolts) b.t -= dt; S.bolts = S.bolts.filter(b => b.t > 0);
   for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.life -= dt; } S.parts = S.parts.filter(p => p.life > 0);
   for (const p of S.proj) {
@@ -626,8 +632,8 @@ function ultimate(t) {
   if (!S.en.length) return toast('적이 없어요');
   S.mp -= cost; const ap = apMul(), base = enemyHp(Math.max(1, S.round)) * ap;
   if (t === 1) { S.en.forEach(e => { dealDmg(e, base * .35, false); const [x, y] = posAt(e.p); S.bolts.push({pts: [[x, 20], [x + (Math.random() - .5) * 20, y / 2 + 10], [x, y]], t: .35}); burst(x, y, 6, '#facc15', 80, .3, 2.5); }); sfx('bolt'); S.shake = 4; toast('⚡ 전격! 모든 적 타격'); }
-  else if (t === 2) { S.en.forEach(e => { e.slow = .8; e.slowT = 4; dealDmg(e, base * .2, false); }); S.fx.push({k: 'ring', x: 180, y: 200, r: 170, t: .5, c: '#22d3ee'}); burst(180, 200, 40, '#e0f2fe', 160, .8, 3); sfx('ice'); toast('❄️ 빙결! 4초간 대폭 감속'); }
-  else { S.en.forEach(e => dealDmg(e, base * .9, false)); S.fx.push({k: 'ring', x: 180, y: 200, r: 200, t: .6, c: '#fb923c'}); S.fx.push({k: 'ring', x: 180, y: 200, r: 120, t: .45, c: '#fff'}); burst(180, 200, 70, '#f97316', 220, 1, 4); S.shake = 10; sfx('boom'); toast('☢️ 핵폭격! 전장 초토화'); }
+  else if (t === 2) { S.en.forEach(e => { e.slow = .8; e.slowT = 4; dealDmg(e, base * .2, false); }); S.fx.push({k: 'ring', x: W / 2, y: H / 2, r: 170, t: .5, c: '#22d3ee'}); burst(W / 2, H / 2, 40, '#e0f2fe', 160, .8, 3); sfx('ice'); toast('❄️ 빙결! 4초간 대폭 감속'); }
+  else { S.en.forEach(e => dealDmg(e, base * .9, false)); S.fx.push({k: 'ring', x: W / 2, y: H / 2, r: 200, t: .6, c: '#fb923c'}); S.fx.push({k: 'ring', x: W / 2, y: H / 2, r: 120, t: .45, c: '#fff'}); burst(W / 2, H / 2, 70, '#f97316', 220, 1, 4); S.shake = 10; sfx('boom'); toast('☢️ 핵폭격! 전장 초토화'); }
   uiRefresh();
 }
 function exchange() {
@@ -670,7 +676,7 @@ function uiRefresh() {
   if (u) {
     const st = uStat(u);
     $('inf').innerHTML = '<span class="tag" style="background:' + GR[u.g].c + ';color:#fff">' + GR[u.g].n + '</span> ' + unitEmoji(u) + ' ' + unitName(u) + ' · 공격 ' + fmt(st.dmg) + (m ? ' · <b style="color:#34d399">합치기 가능!</b>' : '');
-  } else $('inf').textContent = S.eternal ? '이터널: 쉬지 않고 진행! 적 30마리 이상이면 라이프 감소' : (S.phase === 'rest' ? '유닛을 끌어서 배치하세요 (빈 곳 탭: 바로 시작)' : '유닛을 끌어서 자유롭게 옮길 수 있어요');
+  } else $('inf').textContent = S.eternal ? '이터널: 쉬지 않고 진행! 적 30마리 이상이면 라이프 감소' : (S.phase === 'rest' ? '🎰성소 탭=뽑기 · 🔮조합소에 유닛을 끌어놓으면 자동 조합/합치기' : '유닛은 자유롭게 끌어서 이동 · 🔮조합소로 끌어 조합');
 }
 function fmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n); }
 
@@ -795,6 +801,29 @@ function drawHidden(u, F, T, a) {
   ctx.shadowColor = F.c1; ctx.shadowBlur = 10; ctx.font = '30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(R.e, 0, 0); ctx.restore();
   for (let i = 0; i < 3; i++) { const an = T * 2 + i * 2.09; ctx.fillStyle = F.c2; ctx.strokeStyle = OUT; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(Math.cos(an) * 22, -18 + Math.sin(an) * 8, 2.4, 0, 7); ctx.fill(); ctx.stroke(); }
 }
+function drawStructures(T) {
+  const nCraft = RECIPES.reduce((a, r, i) => a + (canCraft(i) ? 1 : 0), 0);
+  for (const s of STR) {
+    const act = s.k === 'combo' ? (nCraft > 0 || (S.sel && canMerge(S.sel))) : S.coin >= S.price, pulse = 1 + (S.tap && S.tap.k === s.k && S.tap.t > 0 ? S.tap.t * .35 : 0) + (act ? Math.sin(T * 4) * .03 : 0);
+    ctx.save(); ctx.translate(s.x, s.y);
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(4, s.r + 4, s.r + 3, 8, 0, 0, 7); ctx.fill();
+    ctx.scale(pulse, pulse);
+    if (act) { const g = ctx.createRadialGradient(0, 0, s.r, 0, 0, s.r + 18); g.addColorStop(0, s.c1 + 'aa'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s.r + 18, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(0, 0, s.r + 4, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, s.r + 1, 0, 7); ctx.stroke();
+    ctx.save(); ctx.rotate(T * .6); ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 3; for (let i = 0; i < 8; i++) { const a = i * .785; ctx.beginPath(); ctx.arc(0, 0, s.r + 1, a, a + .28); ctx.stroke(); } ctx.restore();
+    const g = ctx.createRadialGradient(-6, -7, 2, 0, 0, s.r - 3); g.addColorStop(0, '#ffffff'); g.addColorStop(.35, s.c1); g.addColorStop(1, s.c2);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s.r - 3, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.k === 'combo' ? '🔮' : '🎰', 0, 1);
+    ctx.restore();
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const l1 = s.name, l2 = s.k === 'combo' ? (nCraft ? '조합 가능 ' + nCraft : '탭: 조합표') : '탭: 뽑기 🪙' + S.price;
+    ctx.font = 'bold 11px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.fillStyle = '#1f2937'; ctx.strokeText(l1, s.x, s.y + s.r + 13); ctx.fillText(l1, s.x, s.y + s.r + 13);
+    ctx.font = 'bold 9.5px sans-serif'; ctx.fillStyle = act ? '#b45309' : '#6b7280'; ctx.strokeText(l2, s.x, s.y + s.r + 25); ctx.fillText(l2, s.x, s.y + s.r + 25);
+    ctx.restore();
+  }
+}
 function drawUnit(u, T) {
   const F = FAM[u.f], hid = u.h != null, sel = S.sel === u;
   const a = u.atk > 0 ? u.atk / .3 : 0, sc = (hid ? 1.15 : .95 + u.g * .04) * (u.drag ? 1.2 : 1) * (u.born > 0 ? 1 + Math.sin(u.born * 8) * .12 : 1);
@@ -882,6 +911,7 @@ function render() {
   if (sl) { const r = uStat(sl).rng; ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.strokeStyle = 'rgba(190,40,40,.55)'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(sl.x, sl.y, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
   const list = S.units.slice().sort((a, b) => (a.drag - b.drag) || (a.y - b.y));
   const enemies = S.en.slice().sort((a, b) => posAt(a.p)[1] - posAt(b.p)[1]);
+  drawStructures(T);
   for (const e of enemies) drawZombie(e, T);
   for (const u of list) drawUnit(u, T);
   drawFx(T);
@@ -909,7 +939,8 @@ cv.addEventListener('pointerdown', ev => {
   const [x, y] = cvPos(ev);
   try { ac(); } catch (e) {}
   if (x > 318 && y < 26) { SOUND = !SOUND; try { localStorage.setItem('lg_snd', SOUND ? 1 : 0); } catch (e) {} if (SOUND) snd(600, .1); return; }
-  const u = hitUnit(x, y);
+  const u = hitUnit(x, y), st = u ? null : onStr(x, y, 6);
+  if (st) { useStr(st.k); return; }
   if (u) {
     drag = {u, ox: u.x - x, oy: u.y - y, sx: x, sy: y, moved: false, was: S.sel === u};
     u.drag = true; S.sel = u; try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
@@ -925,15 +956,35 @@ cv.addEventListener('pointermove', ev => {
   if (Math.hypot(x - drag.sx, y - drag.sy) > 4) drag.moved = true;
   if (drag.moved) { drag.u.tx = Math.max(FX0 - 6, Math.min(FX1 + 6, x + drag.ox)); drag.u.ty = Math.max(FY0 - 6, Math.min(FY1 + 6, y + drag.oy)); }
 });
+function useStr(k) {
+  const s = STR.find(q => q.k === k); S.tap = {k, t: .3};
+  if (k === 'shrine') {
+    if (S.units.length >= CFG.MAXU) return toast('자리가 없어요. 합치거나 판매하세요');
+    if (S.coin < S.price) { toast('코인이 부족해요'); return snd(150, .1, 'square', .05); }
+    burst(s.x, s.y, 14, '#86efac', 100, .5, 3); S.fx.push({k: 'ring', x: s.x, y: s.y, r: 40, t: .3, c: '#22c55e'}); draw('coin');
+    const nu = S.sel; if (nu && Math.hypot(nu.x - s.x, nu.y - s.y) < 40) { const sp = findSpot(s.x - 50, s.y - 10, nu); nu.x = s.x; nu.y = s.y; nu.tx = sp[0]; nu.ty = sp[1]; }
+  } else { burst(s.x, s.y, 10, '#7dd3fc', 90, .5, 3); S.fx.push({k: 'ring', x: s.x, y: s.y, r: 40, t: .3, c: '#38bdf8'}); snd(620, .1, 'triangle'); showDex('recipe'); }
+  uiRefresh();
+}
+function comboDrop(u) {
+  for (let i = 0; i < RECIPES.length; i++) {
+    if (canCraft(i) && (u.h != null ? false : RECIPES[i].ing[uid(u)])) { S.sel = u; craft(i); return true; }
+  }
+  if (u.h == null && canMerge(u)) { merge(u); return true; }
+  for (let i = 0; i < RECIPES.length; i++) if (canCraft(i)) { craft(i); return true; }
+  toast('조합할 수 있는 조합이 없어요 · 같은 등급 3개면 합쳐져요'); return false;
+}
 function endDrag() {
   if (!drag) return;
   const u = drag.u; u.drag = false;
+  if (drag.moved && onStr(u.tx, u.ty, 14) && onStr(u.tx, u.ty, 14).k === 'combo') { const ok = comboDrop(u); if (ok) { drag = null; uiRefresh(); return; } }
   if (drag.moved) { const sp = findSpot(u.tx, u.ty, u); u.tx = sp[0]; u.ty = sp[1]; snd(420, .05); }
   else if (drag.was) S.sel = null;
   drag = null; uiRefresh();
 }
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', e => { if (!S || ov.classList.contains('on')) return; if (e.key === 'F1') { e.preventDefault(); useStr('shrine'); } if (e.key === 'F3') { e.preventDefault(); useStr('combo'); } });
 $('bD').onclick = () => draw('coin');
 $('bG').onclick = () => draw('gem');
 $('bM').onclick = () => { merge(S.sel); uiRefresh(); };
@@ -1083,7 +1134,14 @@ function runRace() {
 
 // ====== 메인 루프 ======
 let last = performance.now();
+function layout(newH) {
+  H = newH; PY1 = H - 30; FY1 = H - 60; PL = 2 * ((PX1 - PX0) + (PY1 - PY0));
+  STR[0].y = FY0 + 52; STR[1].y = FY1 - 52;
+  if (S) S.units.forEach(u => { const sp = findSpot(u.tx, u.ty, u); u.tx = sp[0]; u.ty = sp[1]; });
+}
 function resize() {
+  const r = $('cw').getBoundingClientRect(), nh = Math.max(380, Math.min(820, Math.round(W * (r.height - 4) / Math.max(1, r.width - 4))));
+  if (nh !== H) layout(nh);
   const b = cv.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1);
   const w = Math.max(360, Math.round(b.width * d)); cv.width = w; cv.height = Math.round(w * H / W);
 }
