@@ -1,5 +1,5 @@
 // 럭키 레기온 디펜스 서비스워커: 오프라인 실행용 (파일을 수정해 다시 올릴 때 VERSION 숫자를 올리세요)
-const VERSION = 'lg-v3';
+const VERSION = 'lg-v4';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
 
+
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 html,body{margin:0;height:100%;background:#0b1020;color:#e5e7eb;font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;touch-action:manipulation}
@@ -193,7 +194,10 @@ const tv = k => SAVE.tr[k] || 0;
 const unlocked = need => !need || SAVE.clear[need];
 const curTitle = () => { const t = TITLES.find(x => x.id === SAVE.title) || TITLES[0]; return unlocked(t.need) ? t : TITLES[0]; };
 const curRune = () => { const t = RUNES.find(x => x.id === SAVE.rune) || RUNES[0]; return unlocked(t.need) ? t : RUNES[0]; };
-const tcost = t => t.base + t.add * tv(t.k);
+const tcost = t => Math.round(t.base + t.add * tv(t.k) * (1 + tv(t.k) / 25));
+// 난이도 진행도: 20라운드 이상 도달(또는 클리어)한 난이도 수 → 특성 최대 레벨 확장 (최종 난이도까지 가면 무제한)
+const tier = () => DIFF.reduce((a, d) => a + ((SAVE.best[d.n] || 0) >= 20 || SAVE.clear[d.n] ? 1 : 0), 0);
+const tcap = t => (SAVE.clear['Hall Of Fame'] ? Infinity : t.max + tier() * Math.max(2, Math.round(t.max / 2)));
 
 // ====== 사운드 ======
 let AC = null;
@@ -307,8 +311,8 @@ function unitEmoji(u) { return u.h != null ? RECIPES[u.h].e : FAM[u.f].e; }
 
 // ====== 유닛 능력 ======
 function atkMul() { const T = curTitle(), R = curRune(); return (1 + .03 * tv('atk')) * (1 + (T.atk + R.atk) / 100) * (1 + .06 * (S ? S.enh : 0)); }
-function spdMul() { return (1 + .03 * tv('spd')) * (1 + curRune().spd / 100); }
-function critRate() { return .05 + .01 * tv('crit') + curRune().cri / 100; }
+function spdMul() { return Math.min(4, (1 + .03 * tv('spd')) * (1 + curRune().spd / 100)); }
+function critRate() { return Math.min(.9, .05 + .01 * tv('crit') + curRune().cri / 100); }
 function critMul() { return 2 + (curRune().cd / 100) + .12 * tv('cd') + .08 * tv('mc'); }
 function apMul() { return 1 + .1 * tv('ap'); }
 function uStat(u) {
@@ -316,14 +320,14 @@ function uStat(u) {
   if (hid) {
     return {
       dmg: RECIPES[u.h].dmg * atkMul(), cd: F.cd * .85 / spdMul(),
-      rng: 150 + tv('rng') * 5, crit: critRate()
+      rng: 150 + Math.min(30, tv('rng')) * 5, crit: critRate()
     };
   }
   const wm = WMOD[WEAPONS[u.r % 6]];
   return {
     dmg: baseDmgOf(u.f + '' + u.g) * F.dm * wm.d * atkMul(),
     cd: F.cd * wm.c / spdMul(),
-    rng: (105 + u.g * 9) * wm.r + tv('rng') * 5,
+    rng: (105 + u.g * 9) * wm.r + Math.min(30, tv('rng')) * 5,
     crit: critRate() + (u.f === 4 ? .2 : 0)
   };
 }
@@ -1071,15 +1075,16 @@ function showHow() {
   modal('<h2>❓ 게임 방법</h2><p>1. <b>뽑기</b>로 유닛을 얻으면 배치 구역에 나타납니다. 유닛을 <b>끌어서</b> 원하는 곳에 자유롭게 놓으세요.</p><p>2. 같은 유닛 3개는 <b>합치기</b>로 상위 등급이 됩니다. <b>자동 합치기</b>는 히든 재료를 남기고 정리해요.</p><p>3. 적을 처치할수록 코인이 쌓입니다. 제한 시간 안에 못 잡은 적은 <b>목숨</b>을 깎습니다.</p><p>4. 목숨이 0이 되면 게임 종료. 끝나면 <b>SP</b>를 받아 영구 특성을 강화할 수 있습니다.</p><p>5. <b>조합표</b>의 재료를 모으면 <b>히든 유닛</b>이 됩니다. 히든 재료로 더 강한 히든도 만들 수 있어요!</p><div class="row"><button style="flex:1" onclick="menu()">뒤로</button></div>');
 }
 function showTraits() {
-  let h = '<h2>🧬 SP 특성</h2><p style="text-align:center">보유 SP <b style="color:#fbbf24">' + SAVE.sp + '</b></p>';
+  const tr = tier();
+  let h = '<h2>🧬 SP 특성</h2><p style="text-align:center">보유 SP <b style="color:#fbbf24">' + SAVE.sp + '</b><br><span style="font-size:11px;color:#94a3b8">20라운드 이상 도달한 난이도 ' + tr + '/' + DIFF.length + '개 · 난이도를 더 깰수록 최대 레벨이 늘어나고, Hall Of Fame 클리어 시 무제한!</span></p>';
   TRAITS.forEach(t => {
-    const lv = tv(t.k), mx = lv >= t.max, c = tcost(t);
-    h += '<div class="tr"><span><b>' + t.n + '</b> ' + lv + '/' + t.max + '<br><span style="color:#94a3b8">' + t.d + '</span></span><button ' + (mx || SAVE.sp < c ? 'disabled' : '') + ' onclick="buyTrait(\'' + t.k + '\')">' + (mx ? 'MAX' : c + ' SP') + '</button></div>';
+    const lv = tv(t.k), cap = tcap(t), mx = lv >= cap, c = tcost(t);
+    h += '<div class="tr"><span><b>' + t.n + '</b> ' + lv + '/' + (cap === Infinity ? '∞' : cap) + '<br><span style="color:#94a3b8">' + t.d + '</span></span><button ' + (mx || SAVE.sp < c ? 'disabled' : '') + ' onclick="buyTrait(\'' + t.k + '\')">' + (mx ? 'MAX' : c + ' SP') + '</button></div>';
   });
   h += '<div class="row"><button style="flex:1" onclick="menu()">뒤로</button></div>';
   modal(h);
 }
-function buyTrait(k) { const t = TRAITS.find(x => x.k === k), c = tcost(t); if (SAVE.sp < c || tv(k) >= t.max) return; SAVE.sp -= c; SAVE.tr[k] = tv(k) + 1; persist(); showTraits(); }
+function buyTrait(k) { const t = TRAITS.find(x => x.k === k), c = tcost(t); if (SAVE.sp < c || tv(k) >= tcap(t)) return; SAVE.sp -= c; SAVE.tr[k] = tv(k) + 1; persist(); showTraits(); }
 function showResult(win, rounds, sp) {
   modal('<h2>' + (win ? '🏆 클리어!' : '💀 게임 오버') + '</h2><p style="text-align:center;font-size:15px">' + S.D.n + ' · <b>' + rounds + '</b> 라운드 · 처치 ' + S.kills + '<br>획득 SP <b style="color:#fbbf24">+' + sp + '</b> (보유 ' + SAVE.sp + ')</p>' +
     (win ? '<div class="row"><button class="grn" style="flex:1" onclick="contInf()">계속 도전 (무한)</button></div>' : '') +
